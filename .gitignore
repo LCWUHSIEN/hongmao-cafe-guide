@@ -1,0 +1,11 @@
+node_modules/
+/dist*/
+/backup-*/
+/reports/
+/outputs/
+/.codex/
+/.env*
+*.log
+*.pem
+*.key
+*.p12
