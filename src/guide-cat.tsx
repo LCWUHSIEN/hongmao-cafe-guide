@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react'
 import { sprite, urls } from './assets'
 import type { EntranceFrame } from './assets'
 
-export function GuideCat({ pose, canBlink }: { pose: EntranceFrame | 'talking' | 'smile', canBlink: boolean }) {
+export function GuideCat({ pose, previousPose, canBlink }: {
+  pose: EntranceFrame | 'talking' | 'smile'
+  previousPose?: EntranceFrame
+  canBlink: boolean
+}) {
   const [blinking, setBlinking] = useState(false)
 
   useEffect(() => {
@@ -40,7 +44,9 @@ export function GuideCat({ pose, canBlink }: { pose: EntranceFrame | 'talking' |
   }
   const eyeImage = interiorPose ? urls.talkingBlinkEyes : urls.blinkEyes
   return <div className="cat" aria-hidden="true">
-    <img src={urls[pose]} width={sprite.width} height={sprite.height} alt="" style={entrancePlacement} />
+    {previousPose && <img key={`outgoing-${previousPose}`} className="cat-lift-out"
+      src={urls[previousPose]} width={sprite.width} height={sprite.height} alt="" style={entrancePlacement} />}
+    <img key={pose} className={previousPose ? 'cat-lift-in' : undefined} src={urls[pose]} width={sprite.width} height={sprite.height} alt="" style={entrancePlacement} />
     <div className="cat-eyes" hidden={!canBlink || !blinking}
       style={{ ...entrancePlacement, backgroundImage: canBlink ? `url(${eyeImage})` : undefined }} />
   </div>

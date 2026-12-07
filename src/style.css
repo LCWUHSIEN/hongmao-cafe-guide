@@ -69,6 +69,11 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
   aspect-ratio: 1;
 }
 .cat img { position: absolute; max-width: none; height: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .cat-lift-in { animation: cat-lift-fade 40ms linear both; }
+  .cat-lift-out { animation: cat-lift-fade 40ms linear reverse both; }
+}
+@keyframes cat-lift-fade { from { opacity: 0; } to { opacity: 1; } }
 .cat-eyes {
   position: absolute;
   inset: 0 auto auto 0;

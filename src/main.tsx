@@ -32,7 +32,8 @@ const motionPreview = params.get('preview') === 'motion'
 const brewMotionPreview = params.get('preview') === 'brew-motion'
 const blinkPreview = params.get('blink') === '1'
 const showDev = import.meta.env.DEV && new URLSearchParams(window.location.search).has('dev')
-const liftDelays = [350, 380, 410, 450, 480, 510]
+const liftDelays = [280, 330, 380, 430, 480, 535]
+const arrivalStep: Record<Stop, TourStep> = { shelf: 'shelf', brew: 'milk', window: 'window' }
 
 function App() {
   const [status, setStatus] = useState(initialStatus)
@@ -153,7 +154,7 @@ function App() {
 
   const finishTravel = useCallback(() => {
     if (!travel) return
-    setTourStep(travel.to)
+    setTourStep(arrivalStep[travel.to])
     setTravel(null)
     setBrewVisible(false)
   }, [travel])
@@ -248,7 +249,7 @@ function App() {
     const animate = to === 'brew'
       ? allowBrewMotion && spatialStatus === 'ready'
       : !lessMotion
-    if (!animate) setTourStep(to)
+    if (!animate) setTourStep(arrivalStep[to])
     else setTravel({ to, duration })
   }
 
@@ -297,7 +298,10 @@ function App() {
   const pose = scene === 'interior'
     ? onTour && tourStep === 'window' && status.smile === 'ready' ? 'smile' : 'talking'
     : lessMotion || entranceFailed ? 'greeting' : entrancePose
-  const canBlink = (!lessMotion || blinkPreview) && !transitioning &&
+  const previousPose = !lessMotion && !entranceFailed && scene !== 'interior'
+    ? entranceFrames[entranceFrames.indexOf(entrancePose) - 1]
+    : undefined
+  const canBlink = (!lessMotion || blinkPreview) && !transitioning && (scene === 'interior' || pose === 'greeting') &&
     status[scene === 'interior' ? 'talkingBlinkEyes' : 'blinkEyes'] === 'ready'
   const hideBubble = roast === 'approach' || Boolean(travel && travel.to !== 'shelf' && !brewDeparture)
   const compactBubble = scene === 'interior'
@@ -351,20 +355,15 @@ function App() {
           {status[scene] === 'error' ? '場景載入失敗，請重新載入素材。' : '咖啡店準備中…'}
         </p>}
         <div className="guide" ref={guide} data-pose={pose} hidden={exited}>
-          {!exited && status[pose] === 'ready' && <GuideCat pose={pose} canBlink={canBlink} />}
+          {!exited && status[pose] === 'ready' && <GuideCat pose={pose} previousPose={previousPose} canBlink={canBlink} />}
           <div className="conversation" ref={dialogueLayer} inert={brewDeparture}>
             <p className="bubble" ref={dialog} tabIndex={-1} hidden={hideBubble} data-compact={compactBubble || undefined}
               data-grow-up={showRoastPrompt || undefined}>
               {sentenceEnd ? <>{copy.slice(0, -sentenceEnd.length)}<span className="bubble-ending">{sentenceEnd}</span></> : copy}
             </p>
             {onTour ? <TourPanel step={tourStep} answers={answers} travel={brewDeparture ? null : travel} choose={choose}
-              goBack={back} move={move} finish={finishTravel} brewStatus={status.brew} restart={() => startExploration(true)} leave={leaveGuide} />
-            : roast === 'approach' ? <div className="intro-action">
-              <button type="button" onClick={() => setInteraction(current => ({ ...current, roast: 'selection' }))}>
-                跳過過場
-              </button>
-            </div>
-            : roast === 'explanation' ? null
+              goBack={back} move={move} brewStatus={status.brew} restart={() => startExploration(true)} leave={leaveGuide} />
+            : roast ? null
             : interaction.purchase ? <div className="choices" aria-label="購買指引操作">
               <button className="choice" type="button" onClick={leaveGuide}>離開導覽</button>
             </div>
@@ -386,7 +385,7 @@ function App() {
               >{lessMotion || motionPreview ? '播放開門動畫' : '走進咖啡店'}</button>
               {lessMotion && !transitioning && status.interior === 'ready' &&
                 <button type="button" className="choice skip-motion" onClick={() => jump('interior', true)}>
-                  跳過動畫
+                  直接進店
                 </button>}
               {spatialStatus === 'fallback' && !legacyMode && !transitioning &&
                 <p className="visually-hidden" role="status">3D 場景未能啟動，目前使用原圖過場。</p>}
@@ -399,8 +398,8 @@ function App() {
             <button type="button" autoFocus onClick={() => { setExited(false); jump('closed', true) }}>返回入口</button>
           </div>
         </section>}
-        {(transitioning || (!inside && damaged.includes('open') && status.interior === 'ready')) &&
-          <button key="skip" className="utility" type="button" onClick={() => jump('interior', true)}>跳過動畫</button>}
+        {!transitioning && !inside && !lessMotion && damaged.includes('open') && status.interior === 'ready' &&
+          <button key="direct-entry" className="utility" type="button" onClick={() => jump('interior', true)}>直接進店</button>}
         {inside && !roast && !interaction.purchase &&
           <button key="replay" className="utility" type="button" onClick={() => jump('closed', true)}>重新播放</button>}
         {damaged.length > 0 && <div className="notice" role="status">
