@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { assetKeys, brew, entranceFrames, initialStatus, preload, scenes, sceneSize, threshold, urls } from './assets'
+import { assetKeys, entranceFrames, initialStatus, preload, scenes, sceneSize, threshold, urls } from './assets'
 import type { Asset, EntranceFrame, Scene, Status } from './assets'
-import { defaultCamera, enterShop, enterShop3D, moveToBrew, resetTransition } from './transition'
+import { defaultCamera, enterShop, enterShop3D, resetTransition } from './transition'
 import type { EntranceSpace } from './entrance-space.js'
 import { roastIntro, roastTiming } from './roast'
-import { getStop, isQuestion, TourPanel } from './tour-panel'
-import type { Travel } from './tour-panel'
-import { getQuestion, nextUnansweredStep, previousStep, selectAnswer, stopCopy } from './coffee-tour'
-import type { Answers, Preference, Stop, TourStep } from './coffee-tour'
+import { isQuestion, TourPanel } from './tour-panel'
+import { getQuestion, nextStep, previousStep, selectAnswer, stopCopy } from './coffee-tour'
+import type { Answers, Preference, TourStep } from './coffee-tour'
 import { GuideCat } from './guide-cat'
+import { MusicControl } from './music-control'
 
 import './style.css'
 import './tour.css'
@@ -29,27 +30,23 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const params = new URLSearchParams(window.location.search)
 const legacyMode = params.has('v1')
 const motionPreview = params.get('preview') === 'motion'
-const brewMotionPreview = params.get('preview') === 'brew-motion'
 const blinkPreview = params.get('blink') === '1'
 const showDev = import.meta.env.DEV && new URLSearchParams(window.location.search).has('dev')
-const liftDelays = [280, 330, 380, 430, 480, 535]
-const arrivalStep: Record<Stop, TourStep> = { shelf: 'shelf', brew: 'milk', window: 'window' }
+const liftStartDelay = 350
+const liftDuration = 420
 
 function App() {
   const [status, setStatus] = useState(initialStatus)
   const [loadQueue, setLoadQueue] = useState<Asset[]>(assetKeys)
-  const [brewAttempt, setBrewAttempt] = useState(0)
   const [interaction, setInteraction] = useState(initialInteraction)
   const { scene, phase, roast } = interaction
   const [exited, setExited] = useState(false)
   const [tourStep, setTourStep] = useState<TourStep>('roast')
   const [answers, setAnswers] = useState<Answers>({})
-  const [travel, setTravel] = useState<Travel | null>(null)
-  const [brewVisible, setBrewVisible] = useState(false)
+  const [headingToSeat, setHeadingToSeat] = useState(false)
   const [round, setRound] = useState(0)
   const [camera, setCamera] = useState(defaultCamera)
   const [lessMotion, setLessMotion] = useState(reducedMotion.matches)
-  const allowBrewMotion = !lessMotion || brewMotionPreview
   const [entrancePose, setEntrancePose] = useState<EntranceFrame>('idle')
   const [spatialStatus, setSpatialStatus] = useState<'loading' | 'ready' | 'fallback'>(legacyMode ? 'fallback' : 'loading')
   const spatialHost = useRef<HTMLDivElement>(null)
@@ -57,14 +54,15 @@ function App() {
   const exterior = useRef<HTMLDivElement>(null)
   const thresholdLayer = useRef<HTMLDivElement>(null)
   const interior = useRef<HTMLDivElement>(null)
-  const brewStill = useRef<HTMLImageElement>(null)
+  const music = useRef<HTMLAudioElement>(null)
+  const musicPreference = useRef<boolean | null>(null)
   const guide = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLParagraphElement>(null)
-  const dialogueLayer = useRef<HTMLDivElement>(null)
   const start = useRef<HTMLButtonElement>(null)
   const timeline = useRef<ReturnType<typeof enterShop> | null>(null)
   const locked = useRef(false)
   const moveFocus = useRef(false)
+  const touchPress = useRef<{ button: HTMLButtonElement; pointerId: number } | null>(null)
 
   const readLayers = useCallback(() => ({
     exterior: exterior.current!,
@@ -84,7 +82,6 @@ function App() {
   useEffect(() => {
     let active = true
     for (const key of loadQueue) {
-      if (key === 'brew') continue
       const report = (value: Status) => {
         if (active) setStatus(current => ({ ...current, [key]: value }))
       }
@@ -92,16 +89,6 @@ function App() {
     }
     return () => { active = false }
   }, [loadQueue])
-
-  useEffect(() => {
-    let active = true
-    const image = brewStill.current!
-    const report = (value: Status) => {
-      if (active) setStatus(current => ({ ...current, brew: value }))
-    }
-    void image.decode().then(() => report('ready'), () => report('error'))
-    return () => { active = false }
-  }, [brewAttempt])
 
   useEffect(() => () => { timeline.current?.kill() }, [])
   useEffect(() => {
@@ -139,8 +126,9 @@ function App() {
   const entranceFailed = entranceFrames.some(frame => status[frame] === 'error')
   useEffect(() => {
     if (exited || phase !== 'entrance' || !closedReady || !framesReady || lessMotion) return
-    const timers = liftDelays.map((delay, index) =>
-      window.setTimeout(() => setEntrancePose(entranceFrames[index + 1]), delay))
+    const interval = liftDuration / (entranceFrames.length - 1)
+    const timers = entranceFrames.slice(1).map((frame, index) =>
+      window.setTimeout(() => setEntrancePose(frame), liftStartDelay + (index + 1) * interval))
     return () => timers.forEach(timer => window.clearTimeout(timer))
   }, [exited, phase, closedReady, framesReady, lessMotion, round])
 
@@ -153,37 +141,26 @@ function App() {
   }, [roast, roastDelay])
 
   const finishTravel = useCallback(() => {
-    if (!travel) return
-    setTourStep(arrivalStep[travel.to])
-    setTravel(null)
-    setBrewVisible(false)
-  }, [travel])
+    setTourStep('seat')
+    setHeadingToSeat(false)
+  }, [])
 
   useEffect(() => {
-    if (!travel) return
-    if (travel.to === 'brew') {
-      const space = spatial.current
-      const layer = dialogueLayer.current
-      if (!allowBrewMotion || spatialStatus !== 'ready' || !space || !layer) {
-        finishTravel()
-        return
-      }
-      const animation = moveToBrew(space, layer, () => setBrewVisible(true), finishTravel)
-      return () => {
-        animation.kill()
-        layer.style.removeProperty('opacity')
-      }
+    if (!headingToSeat) return
+    if (lessMotion) {
+      finishTravel()
+      return
     }
-    const timer = window.setTimeout(finishTravel, travel.duration)
+    const timer = window.setTimeout(finishTravel, 580)
     return () => window.clearTimeout(timer)
-  }, [travel, finishTravel, allowBrewMotion, spatialStatus])
+  }, [headingToSeat, lessMotion, finishTravel])
 
   const dialogueStep = roast === 'selection' ? tourStep : roast === 'explanation' ? 'roast' : null
   useEffect(() => {
-    if (dialogueStep && !travel) {
+    if (dialogueStep && !headingToSeat) {
       dialog.current?.focus({ preventScroll: true })
     }
-  }, [dialogueStep, travel])
+  }, [dialogueStep, headingToSeat])
 
   useEffect(() => {
     const handleMotion = () => setLessMotion(reducedMotion.matches)
@@ -211,8 +188,7 @@ function App() {
     moveFocus.current = focus
     spatial.current?.tick(next === 'interior' ? 1 : next === 'open' ? .32 : 0, camera.zoom, camera.focusX, camera.focusY)
     setInteraction(next === 'interior' ? interiorInteraction : { ...initialInteraction, scene: next })
-    setTravel(null)
-    setBrewVisible(false)
+    setHeadingToSeat(false)
     setTourStep('roast')
     setAnswers({})
     setEntrancePose('idle')
@@ -221,7 +197,7 @@ function App() {
 
   const readyToEnter = status.closed === 'ready' && status.open === 'ready' && status.interior === 'ready'
   const showSpace = spatialStatus === 'ready' &&
-    (scene !== 'interior' && (phase === 'transition' || motionPreview) || brewVisible && travel?.to === 'brew')
+    scene !== 'interior' && (phase === 'transition' || motionPreview)
   const canEnter = status.interior === 'ready' && (spatialStatus === 'ready' || (spatialStatus === 'fallback' && readyToEnter))
   const transitioning = interaction.phase === 'transition'
   const inside = interaction.phase === 'interior'
@@ -230,6 +206,7 @@ function App() {
   function enter() {
     if (locked.current) return
     if (!canEnter) return
+    startMusicOnEntry()
     locked.current = true
     setInteraction(current => ({ ...current, phase: 'transition' }))
     function switchInterior() {
@@ -243,27 +220,27 @@ function App() {
         status.threshold === 'ready')
   }
 
-  function move(to: Stop) {
-    if (travel || (to === 'brew' && status.brew !== 'ready')) return
-    const duration = to === 'shelf' ? 180 : to === 'brew' ? 1950 : 820
-    const animate = to === 'brew'
-      ? allowBrewMotion && spatialStatus === 'ready'
-      : !lessMotion
-    if (!animate) setTourStep(arrivalStep[to])
-    else setTravel({ to, duration })
+  function startMusicOnEntry() {
+    if (musicPreference.current !== false) void music.current?.play().catch(() => {})
+  }
+
+  function toggleMusic() {
+    const audio = music.current!
+    musicPreference.current = audio.paused
+    if (audio.paused) void audio.play().catch(() => {})
+    else audio.pause()
   }
 
   function choose(step: Preference, answer: string) {
-    if (step !== tourStep || travel) return
-    const updated = selectAnswer(answers, step, answer)
-    setAnswers(updated)
-    const next = nextUnansweredStep(step, updated)
-    if (next === 'shelf') move('shelf')
+    if (step !== tourStep || headingToSeat) return
+    setAnswers(current => selectAnswer(current, step, answer))
+    const next = nextStep[step]
+    if (next === 'seat' && !lessMotion) setHeadingToSeat(true)
     else setTourStep(next)
   }
 
   function back() {
-    if (travel) return
+    if (headingToSeat) return
     const target = previousStep[tourStep]
     if (target) setTourStep(target)
     else {
@@ -274,21 +251,20 @@ function App() {
 
   function startExploration(reset = false) {
     if (reset) setAnswers({})
-    setTravel(null)
-    setBrewVisible(false)
+    setHeadingToSeat(false)
     setTourStep('roast')
     setInteraction({ ...interiorInteraction, roast: 'approach' })
   }
 
   function leaveGuide() {
+    music.current?.pause()
     jump('closed')
     setExited(true)
     if (window.opener || window.history.length === 1) window.close()
   }
 
   const onTour = roast === 'selection'
-  const brewDeparture = travel?.to === 'brew' && !brewVisible
-  const currentStop = onTour ? travel?.to === 'brew' ? 'shelf' : travel?.to ?? getStop(tourStep) : undefined
+  const atWindow = onTour && (headingToSeat || tourStep === 'seat' || tourStep === 'result')
   const showRoastPrompt = Boolean(roast) && tourStep === 'roast'
   const copy = scene === 'interior'
     ? showRoastPrompt ? roastIntro : roast === 'selection'
@@ -296,14 +272,11 @@ function App() {
       : interaction.purchase ? purchaseCopy : question
     : welcome
   const pose = scene === 'interior'
-    ? onTour && tourStep === 'window' && status.smile === 'ready' ? 'smile' : 'talking'
+    ? onTour && tourStep === 'result' && status.smile === 'ready' ? 'smile' : 'talking'
     : lessMotion || entranceFailed ? 'greeting' : entrancePose
-  const previousPose = !lessMotion && !entranceFailed && scene !== 'interior'
-    ? entranceFrames[entranceFrames.indexOf(entrancePose) - 1]
-    : undefined
   const canBlink = (!lessMotion || blinkPreview) && !transitioning && (scene === 'interior' || pose === 'greeting') &&
     status[scene === 'interior' ? 'talkingBlinkEyes' : 'blinkEyes'] === 'ready'
-  const hideBubble = roast === 'approach' || Boolean(travel && travel.to !== 'shelf' && !brewDeparture)
+  const hideBubble = roast === 'approach' || headingToSeat
   const compactBubble = scene === 'interior'
   const sentenceEnd = scene === 'interior' ? copy.match(/[^，。？！\s][嗎吧喔][。？！]$/u)?.[0] : undefined
 
@@ -326,9 +299,26 @@ function App() {
     return () => observer.disconnect()
   }, [copy, hideBubble])
 
+  function showTouchPress(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType !== 'touch' || !event.isPrimary || !(event.target instanceof Element)) return
+    const button = event.target.closest('button:enabled')
+    if (!(button instanceof HTMLButtonElement)) return
+    touchPress.current = { button, pointerId: event.pointerId }
+    button.setAttribute('data-pressing', '')
+  }
+
+  function clearTouchPress(event: PointerEvent<HTMLElement>) {
+    const press = touchPress.current
+    if (!press || press.pointerId !== event.pointerId) return
+    press.button.removeAttribute('data-pressing')
+    touchPress.current = null
+  }
+
   return (
-    <main className="experience" aria-label="烘貓咖啡互動導覽">
-      <div className="stage" data-scene={scene} data-phase={phase} data-roast={roast} data-stop={currentStop} data-tour-step={onTour ? tourStep : undefined} data-travel={travel?.to} data-renderer={showSpace ? 'three' : 'image'} data-spatial-status={spatialStatus} data-motion-preference={lessMotion ? 'reduce' : 'full'} data-brew-motion={allowBrewMotion ? 'enabled' : 'reduced'}>
+    <main className="experience" aria-label="烘貓咖啡互動導覽"
+      onPointerDownCapture={showTouchPress} onPointerUpCapture={clearTouchPress}
+      onPointerCancelCapture={clearTouchPress} onLostPointerCapture={clearTouchPress}>
+      <div className="stage" data-scene={scene} data-phase={phase} data-roast={roast} data-tour-step={onTour ? tourStep : undefined} data-renderer={showSpace ? 'three' : 'image'} data-spatial-status={spatialStatus} data-motion-preference={lessMotion ? 'reduce' : 'full'}>
         <div className="scene-layer" ref={exterior} aria-hidden="true">
           {(['closed', 'open'] as const).map(key => status[key] === 'ready' && (
             <img key={key} className="scenery" src={scenes[key]} {...sceneSize} alt="" hidden={scene !== key} />
@@ -342,32 +332,37 @@ function App() {
             <img className="scenery" src={scenes.interior} {...sceneSize} alt="" />
             <img className="scenery roast-shelf" src={scenes.interior} {...sceneSize} alt="" />
             <img className="scenery tour-view window-view" src={urls.windowTasting} {...sceneSize} alt=""
-              hidden={currentStop !== 'window' || status.windowTasting !== 'ready'} />
+              hidden={!atWindow || status.windowTasting !== 'ready'} />
           </>}
-        </div>
-        <div className="scene-layer brew-background" aria-hidden="true"
-          data-visible={status.brew === 'ready' && (currentStop === 'brew' || (brewVisible && travel?.to === 'brew'))}>
-          <img ref={brewStill} className="scenery" src={brewAttempt ? `${brew}?retry=${brewAttempt}` : brew}
-            width={941} height={1673} alt="" />
         </div>
         <div className="space-3d" ref={spatialHost} aria-hidden="true" data-visible={showSpace} />
         {!showSpace && status[scene] !== 'ready' && <p className="scene-message" role="status">
           {status[scene] === 'error' ? '場景載入失敗，請重新載入素材。' : '咖啡店準備中…'}
         </p>}
         <div className="guide" ref={guide} data-pose={pose} hidden={exited}>
-          {!exited && status[pose] === 'ready' && <GuideCat pose={pose} previousPose={previousPose} canBlink={canBlink} />}
-          <div className="conversation" ref={dialogueLayer} inert={brewDeparture}>
+          {!exited && status[pose] === 'ready' && <GuideCat pose={pose} canBlink={canBlink} />}
+          <div className="conversation">
             <p className="bubble" ref={dialog} tabIndex={-1} hidden={hideBubble} data-compact={compactBubble || undefined}
               data-grow-up={showRoastPrompt || undefined}>
               {sentenceEnd ? <>{copy.slice(0, -sentenceEnd.length)}<span className="bubble-ending">{sentenceEnd}</span></> : copy}
             </p>
-            {onTour ? <TourPanel step={tourStep} answers={answers} travel={brewDeparture ? null : travel} choose={choose}
-              goBack={back} move={move} brewStatus={status.brew} restart={() => startExploration(true)} leave={leaveGuide} />
-            : roast ? null
+            {onTour ? <TourPanel step={tourStep} answers={answers} headingToSeat={headingToSeat} choose={choose}
+              goBack={back} finishTravel={finishTravel} showRecommendation={() => setTourStep('result')}
+              restart={() => startExploration(true)} leave={leaveGuide} />
+            : roast === 'approach' ? <div className="intro-action">
+              <button type="button" onClick={() => setInteraction(current => ({ ...current, roast: 'selection' }))}>
+                跳過過場
+              </button>
+            </div>
+            : roast === 'explanation' ? null
             : interaction.purchase ? <div className="choices" aria-label="購買指引操作">
               <button className="choice" type="button" onClick={leaveGuide}>離開導覽</button>
             </div>
-            : scene === 'interior' ? <div className="choices" aria-label="咖啡豆選項">
+            : scene === 'interior' ? <div className="choices bean-choices" role="group" aria-label="咖啡豆選項">
+              <button className="choice" type="button" disabled={transitioning}
+                onClick={() => startExploration()}>
+                <span>想探索適合自己的<span className="choice-word">咖啡豆</span></span>
+              </button>
               <button className="choice" type="button" disabled={transitioning}
                 onClick={() => {
                   setInteraction({ ...interiorInteraction, purchase: true })
@@ -375,17 +370,13 @@ function App() {
                 }}>
                 <span>我已經有想購買的<span className="choice-word">咖啡豆</span></span>
               </button>
-              <button className="choice" type="button" disabled={transitioning}
-                onClick={() => startExploration()}>
-                <span>想探索適合自己的<span className="choice-word">咖啡豆</span></span>
-              </button>
             </div> : <>
               <button type="button" className="enter" ref={start} onClick={enter}
                 disabled={transitioning || !canEnter}
               >{lessMotion || motionPreview ? '播放開門動畫' : '走進咖啡店'}</button>
               {lessMotion && !transitioning && status.interior === 'ready' &&
-                <button type="button" className="choice skip-motion" onClick={() => jump('interior', true)}>
-                  直接進店
+                <button type="button" className="choice skip-motion" onClick={() => { startMusicOnEntry(); jump('interior', true) }}>
+                  跳過動畫
                 </button>}
               {spatialStatus === 'fallback' && !legacyMode && !transitioning &&
                 <p className="visually-hidden" role="status">3D 場景未能啟動，目前使用原圖過場。</p>}
@@ -398,10 +389,15 @@ function App() {
             <button type="button" autoFocus onClick={() => { setExited(false); jump('closed', true) }}>返回入口</button>
           </div>
         </section>}
-        {!transitioning && !inside && !lessMotion && damaged.includes('open') && status.interior === 'ready' &&
-          <button key="direct-entry" className="utility" type="button" onClick={() => jump('interior', true)}>直接進店</button>}
-        {inside && !roast && !interaction.purchase &&
-          <button key="replay" className="utility" type="button" onClick={() => jump('closed', true)}>重新播放</button>}
+        <div className="stage-controls">
+          {!exited && <>
+            {(transitioning || (!inside && damaged.includes('open') && status.interior === 'ready')) &&
+              <button key="skip" className="utility" type="button" onClick={() => { startMusicOnEntry(); jump('interior', true) }}>跳過動畫</button>}
+            {inside && !roast && !interaction.purchase &&
+              <button key="replay" className="utility" type="button" onClick={() => jump('closed', true)}>重新播放</button>}
+          </>}
+          <MusicControl audio={music} toggle={toggleMusic} />
+        </div>
         {damaged.length > 0 && <div className="notice" role="status">
           <span>部分素材載入失敗</span>
           <button type="button" disabled={assetKeys.some(key => status[key] === 'loading')} onClick={() => {
@@ -411,7 +407,6 @@ function App() {
               return next
             })
             setLoadQueue(damaged)
-            if (damaged.includes('brew')) setBrewAttempt(attempt => attempt + 1)
           }}>重新載入素材</button>
         </div>}
       </div>

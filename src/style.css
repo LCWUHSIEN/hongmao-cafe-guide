@@ -14,6 +14,17 @@ body { margin: 0; }
 button, input, select { font: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }
+.experience button:enabled:is(:active, [data-pressing]) {
+  filter: brightness(.82);
+  box-shadow: inset 0 2px 5px #160d0980;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .experience button:enabled { transition: translate 110ms ease-out, filter 110ms ease-out; }
+  .experience button:enabled:is(:active, [data-pressing]) {
+    translate: 0 2px;
+    transition-duration: 0s;
+  }
+}
 button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-visible {
   outline: 3px solid #f5c382;
   outline-offset: 3px;
@@ -49,7 +60,7 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
 .scenery { display: block; width: 100%; height: 100%; object-fit: contain; }
 .threshold { visibility: hidden; opacity: 0; pointer-events: none; }
 .space-3d { position: absolute; inset: 0; pointer-events: none; }
-.space-3d[data-visible="false"], .brew-background[data-visible="false"] { visibility: hidden; }
+.space-3d[data-visible="false"] { visibility: hidden; }
 .space-3d canvas { display: block; width: 100%; height: 100%; }
 .guide { pointer-events: none; }
 .scene-message {
@@ -69,11 +80,6 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
   aspect-ratio: 1;
 }
 .cat img { position: absolute; max-width: none; height: auto; }
-@media (prefers-reduced-motion: no-preference) {
-  .cat-lift-in { animation: cat-lift-fade 40ms linear both; }
-  .cat-lift-out { animation: cat-lift-fade 40ms linear reverse both; }
-}
-@keyframes cat-lift-fade { from { opacity: 0; } to { opacity: 1; } }
 .cat-eyes {
   position: absolute;
   inset: 0 auto auto 0;
@@ -156,13 +162,24 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
   border-radius: 999px;
   padding: 0.55em 0.85em;
 }
-.utility {
+.stage-controls {
   position: absolute;
+  top: 2.8%;
   right: 4%;
-  top: 3%;
-  min-height: min(44px, 12cqw);
-  font: 600 clamp(11px, 3.4cqw, 16px) system-ui, sans-serif;
+  display: flex;
+  gap: 1.5cqw;
 }
+.utility {
+  min-height: 44px;
+  font: 600 clamp(11px, 3.1cqw, 15px) system-ui, sans-serif;
+}
+.music-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4em;
+}
+.music-toggle[aria-pressed="true"] { background: #444b36; }
 .notice {
   position: absolute;
   top: 10%;

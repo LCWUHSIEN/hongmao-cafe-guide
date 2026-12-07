@@ -1,25 +1,6 @@
 import gsap from 'gsap'
 import type { EntranceSpace } from './entrance-space.js'
 
-export function moveToBrew(
-  space: EntranceSpace,
-  dialogue: HTMLElement,
-  reveal: () => void,
-  done: () => void,
-) {
-  const motion = { progress: 0 }
-  space.tickBrew(0)
-  return gsap.timeline()
-    .to(dialogue, { opacity: 0, duration: .2 })
-    .call(reveal)
-    .to(dialogue, { opacity: 1, duration: .12 })
-    .to(motion, {
-      progress: 1, duration: 1.7, ease: 'power2.inOut',
-      onUpdate: () => space.tickBrew(motion.progress),
-    }, .25)
-    .call(done, [], '+=0.09')
-}
-
 export const timing = {
   fadeOut: 0.3, door: 1, push: 1.5, settle: 0.4, fadeIn: 0.3,
   doorReveal: 0.28, thresholdLead: 0.24, roomBlend: 0.18, cameraHold: 0.1,
