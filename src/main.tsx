@@ -7,7 +7,7 @@ import type { EntranceSpace } from './entrance-space.js'
 import { roastIntro, roastTiming } from './roast'
 import { getStop, isQuestion, TourPanel } from './tour-panel'
 import type { Travel } from './tour-panel'
-import { nextStep, previousStep, questions, stopCopy } from './coffee-tour'
+import { getQuestion, nextUnansweredStep, previousStep, selectAnswer, stopCopy } from './coffee-tour'
 import type { Answers, Preference, Stop, TourStep } from './coffee-tour'
 import { GuideCat } from './guide-cat'
 
@@ -254,8 +254,9 @@ function App() {
 
   function choose(step: Preference, answer: string) {
     if (step !== tourStep || travel) return
-    setAnswers(current => ({ ...current, [step]: answer }))
-    const next = nextStep[step]
+    const updated = selectAnswer(answers, step, answer)
+    setAnswers(updated)
+    const next = nextUnansweredStep(step, updated)
     if (next === 'shelf') move('shelf')
     else setTourStep(next)
   }
@@ -290,7 +291,7 @@ function App() {
   const showRoastPrompt = Boolean(roast) && tourStep === 'roast'
   const copy = scene === 'interior'
     ? showRoastPrompt ? roastIntro : roast === 'selection'
-      ? isQuestion(tourStep) ? questions[tourStep].title : stopCopy[tourStep]
+      ? isQuestion(tourStep) ? getQuestion(tourStep, answers.roast).title : stopCopy[tourStep]
       : interaction.purchase ? purchaseCopy : question
     : welcome
   const pose = scene === 'interior'

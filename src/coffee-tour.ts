@@ -1,18 +1,22 @@
 import { roastChoices, roastQuestion } from './roast'
+import type { RoastChoice } from './roast'
 
 export const unknown = '還不確定'
 export type Preference = 'roast' | 'acid' | 'aroma' | 'body' | 'brew' | 'milk'
 export type Answers = Partial<Record<Preference, string>>
 export type Stop = 'shelf' | 'brew' | 'window'
 export type TourStep = Preference | Stop | 'review'
-type Option = readonly [label: string, hint: string]
+type Option = readonly [value: string, hint: string, label?: string]
+type RoastDependent = 'acid' | 'aroma' | 'body'
+const roastDependentSteps: readonly RoastDependent[] = ['acid', 'aroma', 'body']
+const lowAcid = '酸感越低越好'
 
 export const questions: Record<Preference, { title: string, options: readonly Option[] }> = {
   roast: { title: roastQuestion, options: roastChoices },
   acid: { title: '你喜歡咖啡有多少酸感？', options: [
     ['明亮果酸', '一入口就感覺得到的果酸'],
     ['柔和微酸', '有一點酸感，喝起來溫和'],
-    ['酸感越低越好', '幾乎感覺不到酸'],
+    [lowAcid, '幾乎感覺不到酸'],
     [unknown, '先略過酸感偏好'],
   ] },
   aroma: { title: '哪一類香氣最吸引你？', options: [
@@ -34,14 +38,68 @@ export const questions: Record<Preference, { title: string, options: readonly Op
   ] },
 }
 
+const roastOptions: Record<Exclude<RoastChoice, typeof unknown>, Record<RoastDependent, readonly string[]>> = {
+  淺焙: {
+    acid: ['明亮果酸', '柔和微酸'],
+    aroma: ['花香', '果香'],
+    body: ['清爽輕盈', '圓潤適中'],
+  },
+  中焙: {
+    acid: ['柔和微酸', lowAcid],
+    aroma: ['果香', '堅果香', '巧克力香'],
+    body: ['圓潤適中', '醇厚飽滿'],
+  },
+  深焙: {
+    acid: [lowAcid],
+    aroma: ['堅果香', '巧克力香'],
+    body: ['圓潤適中', '醇厚飽滿'],
+  },
+}
+
+export function getQuestion(step: Preference, roast?: string) {
+  const question = questions[step]
+  if (step !== 'acid' && step !== 'aroma' && step !== 'body') return question
+  if (roast !== '淺焙' && roast !== '中焙' && roast !== '深焙') return question
+
+  if (roast === '深焙' && step === 'acid') {
+    return { title: '你偏好酸感低一點嗎？', options: [
+      [lowAcid, '幾乎感覺不到酸', '喜歡低酸'],
+      ['酸感都可以', '不同程度的酸感都願意試試'],
+      [unknown, '先略過酸感偏好'],
+    ] satisfies readonly Option[] }
+  }
+  const allowed = roastOptions[roast][step]
+  return { ...question, options: question.options.filter(([value]) => value === unknown || allowed.includes(value)) }
+}
+
+export function selectAnswer(answers: Answers, step: Preference, value: string): Answers {
+  const updated = { ...answers, [step]: value }
+  if (step === 'roast') {
+    for (const dependent of roastDependentSteps) {
+      if (!getQuestion(dependent, value).options.some(([option]) => option === updated[dependent])) {
+        delete updated[dependent]
+      }
+    }
+  }
+  return updated
+}
+
 export const nextStep: Record<Preference, TourStep> = {
   roast: 'acid', acid: 'aroma', aroma: 'body', body: 'shelf', brew: 'milk', milk: 'review',
+}
+
+export function nextUnansweredStep(step: Preference, answers: Answers): TourStep {
+  let next = nextStep[step]
+  while ((next === 'acid' || next === 'aroma' || next === 'body') && answers[next] !== undefined) {
+    next = nextStep[next]
+  }
+  return next
 }
 export const previousStep: Partial<Record<TourStep, TourStep>> = {
   acid: 'roast', aroma: 'acid', body: 'aroma', shelf: 'body', brew: 'shelf', milk: 'brew', review: 'milk', window: 'review',
 }
 export const questionProgress: Record<Preference, string> = {
-  roast: '風味探索 1／4・焙度', acid: '風味探索 2／4・酸質',
+  roast: '風味探索 1／4・焙度', acid: '風味探索 2／4・酸感',
   aroma: '風味探索 3／4・香氣', body: '風味探索 4／4・口感',
   brew: '沖煮習慣 1／2・沖煮方式', milk: '沖煮習慣 2／2・加奶習慣',
 }
@@ -84,12 +142,15 @@ const milkPref: Record<string, Direction['milk']> = {
 const reasonLabel: Record<string, string> = { '酸感越低越好': '低酸感' }
 const matchedValue = (answers: Answers, key: Flavor) => {
   const value = answers[key]
-  return value !== unknown && questions[key].options.some(([label]) => label === value) ? value : undefined
+  return value !== unknown && questions[key].options.some(([option]) => option === value) &&
+    getQuestion(key, answers.roast).options.some(([option]) => option === value) ? value : undefined
 }
 
 export function rankDirections(answers: Answers, preparation: boolean) {
+  const roast = matchedValue(answers, 'roast')
   const requested = flavorKeys.filter(key => matchedValue(answers, key))
-  const ranked = directions.map(direction => {
+  const candidates = roast ? directions.filter(direction => direction.roast === roast) : directions
+  const ranked = candidates.map(direction => {
     let score = 0
     const matched: string[] = []
     for (const key of requested) {

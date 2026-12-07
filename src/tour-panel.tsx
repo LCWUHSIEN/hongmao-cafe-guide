@@ -1,4 +1,4 @@
-import { questions, questionProgress, rankDirections, recommendationReason, stopTitles } from './coffee-tour'
+import { getQuestion, questions, questionProgress, rankDirections, recommendationReason, stopTitles } from './coffee-tour'
 import type { Answers, Preference, Stop, TourStep } from './coffee-tour'
 import type { Status } from './assets'
 
@@ -31,8 +31,8 @@ export function TourPanel({ step, answers, travel, choose, goBack, move, finish,
         aria-label={questionProgress[question]} aria-hidden={sizing || undefined} inert={sizing || Boolean(travel)}>
       <p className="tour-kicker">{questionProgress[question]}</p>
       <div className="tour-option-list">
-        {questions[question].options.map(([label, hint]) => <button key={label} type="button" aria-pressed={answers[question] === label}
-          onClick={() => choose(question, label)}>
+        {getQuestion(question, answers.roast).options.map(([value, hint, label = value]) => <button key={value} type="button" aria-pressed={answers[question] === value}
+          onClick={() => choose(question, value)}>
           {label}<span>{hint}</span>
         </button>)}
       </div>
