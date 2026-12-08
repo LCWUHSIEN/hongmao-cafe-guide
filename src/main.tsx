@@ -7,8 +7,8 @@ import { defaultCamera, enterShop, enterShop3D, resetTransition } from './transi
 import type { EntranceSpace } from './entrance-space.js'
 import { roastIntro, roastTiming } from './roast'
 import { isQuestion, TourPanel } from './tour-panel'
-import { getQuestion, nextStep, previousStep, selectAnswer, stopCopy } from './coffee-tour'
-import type { Answers, Preference, TourStep } from './coffee-tour'
+import { getBodyFeedback, getQuestion, nextStep, pickFeaturedBean, previousStep, selectAnswer, stopCopy } from './coffee-tour'
+import type { Answers, BeanRecommendation, Preference, TourStep } from './coffee-tour'
 import { GuideCat } from './guide-cat'
 import { MusicControl } from './music-control'
 
@@ -43,6 +43,7 @@ function App() {
   const [exited, setExited] = useState(false)
   const [tourStep, setTourStep] = useState<TourStep>('roast')
   const [answers, setAnswers] = useState<Answers>({})
+  const [featuredBean, setFeaturedBean] = useState<BeanRecommendation>()
   const [headingToSeat, setHeadingToSeat] = useState(false)
   const [round, setRound] = useState(0)
   const [camera, setCamera] = useState(defaultCamera)
@@ -140,20 +141,14 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [roast, roastDelay])
 
-  const finishTravel = useCallback(() => {
-    setTourStep('seat')
-    setHeadingToSeat(false)
-  }, [])
-
   useEffect(() => {
     if (!headingToSeat) return
-    if (lessMotion) {
-      finishTravel()
-      return
-    }
-    const timer = window.setTimeout(finishTravel, 580)
+    const timer = window.setTimeout(() => {
+      setTourStep('seat')
+      setHeadingToSeat(false)
+    }, lessMotion ? 320 : 580)
     return () => window.clearTimeout(timer)
-  }, [headingToSeat, lessMotion, finishTravel])
+  }, [headingToSeat, lessMotion])
 
   const dialogueStep = roast === 'selection' ? tourStep : roast === 'explanation' ? 'roast' : null
   useEffect(() => {
@@ -235,8 +230,14 @@ function App() {
     if (step !== tourStep || headingToSeat) return
     setAnswers(current => selectAnswer(current, step, answer))
     const next = nextStep[step]
-    if (next === 'seat' && !lessMotion) setHeadingToSeat(true)
+    if (next === 'seat') setHeadingToSeat(true)
     else setTourStep(next)
+  }
+
+  function showRecommendation() {
+    if (tourStep !== 'seat') return
+    setFeaturedBean(pickFeaturedBean(answers))
+    setTourStep('result')
   }
 
   function back() {
@@ -258,9 +259,30 @@ function App() {
 
   function leaveGuide() {
     music.current?.pause()
-    jump('closed')
-    setExited(true)
-    if (window.opener || window.history.length === 1) window.close()
+
+    const opener = window.opener as Window | null
+    const hasOpener = Boolean(opener && !opener.closed)
+    if (!hasOpener && window.history.length > 1) {
+      window.history.back()
+      return
+    }
+
+    window.close()
+    // Browsers can block closing tabs opened directly by the user.
+    window.setTimeout(() => {
+      if (window.closed) return
+      if (!hasOpener && document.referrer) {
+        const previous = new URL(document.referrer)
+        const isWebPage = previous.protocol === 'https:' || previous.protocol === 'http:'
+        const isGuide = previous.origin === window.location.origin && previous.pathname === window.location.pathname
+        if (isWebPage && !isGuide) {
+          window.location.replace(previous.href)
+          return
+        }
+      }
+      jump('closed')
+      setExited(true)
+    }, 250)
   }
 
   const onTour = roast === 'selection'
@@ -268,7 +290,9 @@ function App() {
   const showRoastPrompt = Boolean(roast) && tourStep === 'roast'
   const copy = scene === 'interior'
     ? showRoastPrompt ? roastIntro : roast === 'selection'
-      ? isQuestion(tourStep) ? getQuestion(tourStep, answers.roast).title : stopCopy[tourStep]
+      ? tourStep === 'seat' ? getBodyFeedback(answers.body)
+        : isQuestion(tourStep) ? getQuestion(tourStep, answers.roast).title
+        : tourStep === 'result' && featuredBean ? '依你選的焙度，烘貓挑了一款給你試試。' : stopCopy[tourStep]
       : interaction.purchase ? purchaseCopy : question
     : welcome
   const pose = scene === 'interior'
@@ -347,14 +371,10 @@ function App() {
               {sentenceEnd ? <>{copy.slice(0, -sentenceEnd.length)}<span className="bubble-ending">{sentenceEnd}</span></> : copy}
             </p>
             {onTour ? <TourPanel step={tourStep} answers={answers} headingToSeat={headingToSeat} choose={choose}
-              goBack={back} finishTravel={finishTravel} showRecommendation={() => setTourStep('result')}
+              goBack={back}
+              showRecommendation={showRecommendation} featuredBean={featuredBean}
               restart={() => startExploration(true)} leave={leaveGuide} />
-            : roast === 'approach' ? <div className="intro-action">
-              <button type="button" onClick={() => setInteraction(current => ({ ...current, roast: 'selection' }))}>
-                跳過過場
-              </button>
-            </div>
-            : roast === 'explanation' ? null
+            : roast ? null
             : interaction.purchase ? <div className="choices" aria-label="購買指引操作">
               <button className="choice" type="button" onClick={leaveGuide}>離開導覽</button>
             </div>

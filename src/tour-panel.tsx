@@ -1,23 +1,20 @@
 import { getQuestion, questions, questionProgress, recommendBean, preferenceTags } from './coffee-tour'
-import type { Answers, Preference, TourStep } from './coffee-tour'
+import type { Answers, BeanRecommendation, Preference, TourStep } from './coffee-tour'
 
 export const isQuestion = (step: TourStep): step is Preference => Object.hasOwn(questions, step)
 
-export function TourPanel({ step, answers, headingToSeat, choose, goBack, finishTravel, showRecommendation, restart, leave }: {
+export function TourPanel({ step, answers, headingToSeat, choose, goBack, showRecommendation, featuredBean, restart, leave }: {
   step: TourStep
   answers: Answers
   headingToSeat: boolean
   choose: (step: Preference, answer: string) => void
   goBack: () => void
-  finishTravel: () => void
   showRecommendation: () => void
+  featuredBean?: BeanRecommendation
   restart: () => void
   leave: () => void
 }) {
-  if (headingToSeat) return <div className="travel-action">
-    <span role="status">前往窗邊座位…</span>
-    <button type="button" autoFocus onClick={finishTravel}>跳過過場</button>
-  </div>
+  if (headingToSeat) return null
 
   if (isQuestion(step)) {
     const flavor = step === 'acid' || step === 'aroma' || step === 'body'
@@ -33,7 +30,7 @@ export function TourPanel({ step, answers, headingToSeat, choose, goBack, finish
       </div>
       <button className="tour-back" type="button" onClick={goBack}>{question === 'roast' ? '返回店內' : '返回上一題'}</button>
     </section>)
-    if (!flavor) return questionPanel(step, 'roast-options')
+    if (!flavor) return questionPanel(step, 'roast-options roast-entry')
     return <div className="flavor-card-anchor">
       {questionPanel(step, 'roast-options flavor-card')}
       {questionPanel('roast', 'roast-options flavor-card-size', true)}
@@ -46,10 +43,11 @@ export function TourPanel({ step, answers, headingToSeat, choose, goBack, finish
     <button type="button" className="tour-back" onClick={goBack}>返回上一題</button>
   </section>
 
-  const bean = recommendBean(answers)
+  const bean = featuredBean ?? recommendBean(answers)
   const tags = preferenceTags(answers)
   return <section className="tour-card result-card" aria-label="窗邊推薦結果" tabIndex={0}>
     {bean ? <>
+      {featuredBean && <p className="tour-kicker">烘貓今日推薦</p>}
       <h2>{bean.name}</h2>
       <p className="bean-description">{bean.description}</p>
       {tags.length > 0 && <p className="result-tags">

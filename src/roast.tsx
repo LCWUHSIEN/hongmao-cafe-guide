@@ -5,7 +5,6 @@ export const roastChoices = [
   ['淺焙', '明亮酸香，常帶花果香'],
   ['中焙', '酸感較柔和，常帶堅果或焦糖香'],
   ['深焙', '酸感較低，烘烤香和苦甜更明顯'],
-  ['還不確定', '先從我喜歡的味道選'],
 ] as const
 export type RoastChoice = typeof roastChoices[number][0]
 
@@ -21,7 +20,7 @@ export function RoastOptions({ value, choose }: {
       </button>
     ))}
     <p className="roast-result" role="status">
-      {value === '還不確定' ? '已選擇先從喜歡的味道開始。' : value ? `已選擇${value}。` : null}
+      {value ? `已選擇${value}。` : null}
     </p>
   </section>
 }

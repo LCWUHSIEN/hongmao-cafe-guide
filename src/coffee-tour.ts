@@ -20,7 +20,7 @@ export const questions: Record<Preference, { title: string, options: readonly Op
   ] },
   aroma: { title: '哪一類香氣最吸引你？', options: [
     ['花香', '茉莉、橙花'], ['果香', '柑橘、莓果'], ['堅果香', '烤杏仁、榛果'],
-    ['巧克力香', '可可、黑巧克力'], [unknown, '先略過香氣偏好'],
+    ['巧克力香', '可可、黑巧克力'], [unknown, '讓烘貓從你選的焙度挑一款'],
   ] },
   body: { title: '你喜歡咖啡喝起來有多厚實？', options: [
     ['清爽輕盈', '入口輕，尾韻乾淨'], ['圓潤適中', '入口滑順，厚薄適中'],
@@ -28,7 +28,7 @@ export const questions: Record<Preference, { title: string, options: readonly Op
   ] },
 }
 
-const roastOptions: Record<Exclude<RoastChoice, typeof unknown>, Record<RoastDependent, readonly string[]>> = {
+const roastOptions: Record<RoastChoice, Record<RoastDependent, readonly string[]>> = {
   淺焙: {
     acid: ['明亮果酸', '柔和微酸'],
     aroma: ['花香', '果香'],
@@ -36,7 +36,7 @@ const roastOptions: Record<Exclude<RoastChoice, typeof unknown>, Record<RoastDep
   },
   中焙: {
     acid: ['柔和微酸', lowAcid],
-    aroma: ['果香', '堅果香', '巧克力香'],
+    aroma: ['果香', '堅果香'],
     body: ['圓潤適中', '醇厚飽滿'],
   },
   深焙: {
@@ -85,13 +85,26 @@ export const questionProgress: Record<Preference, string> = {
   roast: '風味探索 1／4・焙度', acid: '風味探索 2／4・酸感',
   aroma: '風味探索 3／4・香氣', body: '風味探索 4／4・口感',
 }
+const bodyFeedbackCopy = {
+  清爽輕盈: '你喜歡像茶一樣輕盈的口感。試喝時，可以留意咖啡滑過舌面後，嘴裡是不是還很清爽。',
+  圓潤適中: '你喜歡滑順、又有一點份量的口感。可以含一小口，感受咖啡在舌面上慢慢鋪開。',
+  醇厚飽滿: '你喜歡入口厚實、在嘴裡有包覆感的咖啡。吞下後，可以留意舌面是不是還留著一點綿密的感覺。',
+  [unknown]: '還沒決定也沒關係。把同一杯咖啡留幾口，放到溫熱再喝，看看你更喜歡哪個溫度下的口感。',
+}
+
+export function getBodyFeedback(answer?: string) {
+  if (answer && Object.hasOwn(bodyFeedbackCopy, answer)) {
+    return bodyFeedbackCopy[answer as keyof typeof bodyFeedbackCopy]
+  }
+  return bodyFeedbackCopy[unknown]
+}
+
 export const stopCopy = {
-  seat: '先在窗邊坐一下吧。',
   result: '這是我為你挑的風味方向。',
 }
 
-type BeanRecommendation = {
-  roast: Exclude<RoastChoice, typeof unknown>
+export type BeanRecommendation = {
+  roast: RoastChoice
   aroma: string
   name: string
   description: string
@@ -132,6 +145,12 @@ const beans: readonly BeanRecommendation[] = [
 
 export function recommendBean({ roast, aroma }: Answers) {
   return beans.find(bean => bean.roast === roast && bean.aroma === aroma)
+}
+
+export function pickFeaturedBean({ roast, aroma }: Answers) {
+  if (aroma !== unknown) return undefined
+  const candidates = beans.filter(bean => bean.roast === roast)
+  return candidates[Math.floor(Math.random() * candidates.length)]
 }
 
 const preferenceTagLabels: Readonly<Record<string, string>> = {

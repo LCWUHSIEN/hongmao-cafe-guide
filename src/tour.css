@@ -1,6 +1,6 @@
 
 .tour-option-list { display: grid; grid-auto-rows: max-content; align-content: start; gap: 1cqw; }
-.conversation :is(.tour-card,.travel-action,.intro-action) button { min-height: 44px; }
+.conversation .tour-card button { min-height: 44px; }
 .conversation .tour-back {
   color: #493327;
   background: transparent;
@@ -40,7 +40,7 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-.tour-card, .travel-action, .intro-action {
+.tour-card {
   position: absolute;
   right: 4%;
   bottom: 6%;
@@ -78,6 +78,14 @@
 }
 .conversation .tour-option-list button:hover { border-color: #e7bc81; }
 .tour-questions { animation: revealCard 170ms ease-out both; }
+.tour-questions.roast-entry {
+  transform-origin: bottom center;
+  animation: revealRoastCard 320ms ease-out both;
+}
+@keyframes revealRoastCard {
+  from { opacity: 0; transform: translateY(6px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
 @keyframes revealCard { from { opacity: 0; } to { opacity: 1; } }
 
 .tour-view { animation: arriveView 580ms ease-out both; }
@@ -86,20 +94,11 @@
   from { transform: scale(calc(var(--view-zoom) - .12)); opacity: 0; }
   to { transform: scale(var(--view-zoom)); opacity: 1; }
 }
-.travel-action { width: max-content; max-width: 92%; }
-.travel-action span { font-weight: 750; }
-.conversation :is(.tour-primary,.travel-action button,.intro-action button) {
+.conversation .tour-primary {
   color: #fff4e4;
   background: #444b36;
   border-color: #353b2c;
   font-weight: 800;
-}
-.intro-action {
-  width: max-content;
-  box-shadow: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
 }
 .tour-card { width: 59%; }
 .tour-card p, .tour-card h2 { margin: 0; }
@@ -113,8 +112,9 @@
   right: 3%;
   width: 49%;
 }
-.result-card {
-  max-height: calc(97% - var(--tour-panel-top));
+.tour-card.result-card {
+  width: 52%;
+  max-height: calc(98% - var(--tour-panel-top));
   align-content: start;
   gap: 1.2cqw;
   padding: 2cqw;
@@ -126,12 +126,18 @@
 }
 .result-card:focus-visible { outline: 2px solid #624a38; outline-offset: 2px; }
 .result-card h2 {
-  font-size: clamp(14px, 4.25cqw, 23px);
-  line-height: 1.22;
+  font-size: clamp(16px, 4.75cqw, 26px);
+  line-height: 1.25;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.bean-description { border-top: 1px solid #926a5070; padding-top: 1.2cqw; }
+.bean-description {
+  border-top: 1px solid #926a5070;
+  padding-top: 1.4cqw;
+  font-size: clamp(14px, 3.85cqw, 20px);
+  line-height: 1.5;
+  line-break: strict;
+}
 .result-tags {
   display: flex;
   flex-wrap: wrap;
@@ -158,7 +164,17 @@
 }
 .conversation .result-actions button { padding-inline: 1cqw; }
 .conversation .result-leave { background: transparent; color: #493327; border: 1px solid #926a50; }
+@container (max-width: 350px) {
+  .tour-card.result-card {
+    top: 62%;
+    width: 57%;
+    max-height: 37%;
+    gap: .8cqw;
+    padding-block: 1.65cqw;
+  }
+  .bean-description { line-height: 1.43; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .tour-questions, .tour-view { animation: none; }
+  .tour-questions, .tour-questions.roast-entry, .tour-view { animation: none; }
   .tour-view { transform: scale(var(--view-zoom)); }
 }
