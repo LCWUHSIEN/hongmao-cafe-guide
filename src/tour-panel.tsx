@@ -56,6 +56,10 @@ export function TourPanel({ step, answers, headingToSeat, choose, goBack, showRe
   const fromShop = new URLSearchParams(window.location.search).get('from') === 'order-shop'
 
   function buyRecommendation(productId: string) {
+    if (import.meta.env.MODE === 'layout-preview') {
+      setPurchase({ ok: false, message: '這是版面預覽，購買按鈕僅供試按。' })
+      return
+    }
     if (!fromShop) {
       window.location.assign('/hongmao-order-shop/?catalog=retail')
       return
@@ -73,10 +77,14 @@ export function TourPanel({ step, answers, headingToSeat, choose, goBack, showRe
   }
 
   const tags = preferenceTags(answers)
+  const beanName = bean?.name.split(' ') ?? []
   return <section className="tour-card result-card" aria-label="窗邊推薦結果" tabIndex={0}>
     <div className="result-content" tabIndex={0}>
       {bean ? <>
-        <h2>{bean.name}</h2>
+        <div className="bean-heading">
+          <h2><span>{beanName.slice(0, 2).join(' ')}</span>{' '}<span>{beanName.slice(2).join(' ')}</span></h2>
+          <p className="bean-price">NT$ {bean.price}<small>／200 g</small></p>
+        </div>
         <p className="bean-description">{bean.description}</p>
         {tags.length > 0 && <p className="result-tags">
           <span className="tag-label">你的偏好</span>

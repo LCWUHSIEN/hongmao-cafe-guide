@@ -445,3 +445,20 @@ button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-v
 @media (prefers-reduced-motion: reduce) {
   .roast-shelf { transition: none; }
 }
+
+.stage {
+  --controls-top: 1%;
+  --controls-height: 44px;
+  --bubble-clearance: calc(var(--controls-top) + var(--controls-height) + 8px);
+}
+.stage-controls { top: var(--controls-top); }
+.music-toggle {
+  min-height: var(--controls-height);
+  padding: .3em .65em;
+  font-size: clamp(11px, 2.75cqw, 13px);
+}
+[data-scene="interior"] .bubble { top: max(11.5%, var(--bubble-clearance)); }
+[data-scene="interior"] .bubble[data-grow-up] {
+  top: max(8.2%, var(--bubble-clearance));
+  bottom: auto;
+}
