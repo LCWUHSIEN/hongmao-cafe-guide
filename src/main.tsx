@@ -373,7 +373,10 @@ function App() {
             {onTour ? <TourPanel step={tourStep} answers={answers} headingToSeat={headingToSeat} choose={choose}
               goBack={back}
               showRecommendation={showRecommendation} featuredBean={featuredBean}
-              restart={() => startExploration(true)} leave={leaveGuide} />
+              restart={() => startExploration(true)} leave={leaveGuide} closeAfterPurchase={() => {
+                music.current?.pause()
+                window.close()
+              }} />
             : roast ? null
             : interaction.purchase ? <div className="choices" aria-label="購買指引操作">
               <button className="choice" type="button" onClick={leaveGuide}>離開導覽</button>

@@ -1,9 +1,15 @@
+import { useState } from 'react'
 import { getQuestion, questions, questionProgress, recommendBean, preferenceTags } from './coffee-tour'
 import type { Answers, BeanRecommendation, Preference, TourStep } from './coffee-tour'
 
 export const isQuestion = (step: TourStep): step is Preference => Object.hasOwn(questions, step)
 
-export function TourPanel({ step, answers, headingToSeat, choose, goBack, showRecommendation, featuredBean, restart, leave }: {
+type PurchaseReceipt = { ok: true } | { ok: false; message: string }
+type ShopWindow = Window & {
+  addHongmaoGuideBean?: (guide: Window, productId: string) => PurchaseReceipt
+}
+
+export function TourPanel({ step, answers, headingToSeat, choose, goBack, showRecommendation, featuredBean, restart, leave, closeAfterPurchase }: {
   step: TourStep
   answers: Answers
   headingToSeat: boolean
@@ -13,7 +19,10 @@ export function TourPanel({ step, answers, headingToSeat, choose, goBack, showRe
   featuredBean?: BeanRecommendation
   restart: () => void
   leave: () => void
+  closeAfterPurchase: () => void
 }) {
+  const [purchase, setPurchase] = useState<PurchaseReceipt>()
+
   if (headingToSeat) return null
 
   if (isQuestion(step)) {
@@ -44,23 +53,51 @@ export function TourPanel({ step, answers, headingToSeat, choose, goBack, showRe
   </section>
 
   const bean = featuredBean ?? recommendBean(answers)
+  const fromShop = new URLSearchParams(window.location.search).get('from') === 'order-shop'
+
+  function buyRecommendation(productId: string) {
+    if (!fromShop) {
+      window.location.assign('/hongmao-order-shop/?catalog=retail')
+      return
+    }
+
+    let receipt: PurchaseReceipt | undefined
+    try {
+      const shop = window.opener as ShopWindow | null
+      if (shop && !shop.closed) receipt = shop.addHongmaoGuideBean?.(window, productId)
+    } catch {
+      // The original tab can navigate away while the tour is open.
+    }
+    setPurchase(receipt ?? { ok: false, message: '購物頁未連線。請重新整理購物頁，再開啟導覽。' })
+    if (receipt?.ok) closeAfterPurchase()
+  }
+
   const tags = preferenceTags(answers)
   return <section className="tour-card result-card" aria-label="窗邊推薦結果" tabIndex={0}>
-    {bean ? <>
-      {featuredBean && <p className="tour-kicker">烘貓今日推薦</p>}
-      <h2>{bean.name}</h2>
-      <p className="bean-description">{bean.description}</p>
-      {tags.length > 0 && <p className="result-tags">
-        <span className="tag-label">你的偏好</span>
-        {tags.map(tag => <span className="flavor-tag" key={tag}>{tag}</span>)}
-      </p>}
-    </> : <>
-      <h2>這組偏好暫無對應豆款</h2>
-      <p>可以重新探索，試試另一組焙度和香氣。</p>
-    </>}
+    <div className="result-content" tabIndex={0}>
+      {bean ? <>
+        <h2>{bean.name}</h2>
+        <p className="bean-description">{bean.description}</p>
+        {tags.length > 0 && <p className="result-tags">
+          <span className="tag-label">你的偏好</span>
+          {tags.map(tag => <span className="flavor-tag" key={tag}>{tag}</span>)}
+        </p>}
+      </> : <>
+        <h2>這組偏好暫無對應豆款</h2>
+        <p>可以重新探索，試試另一組焙度和香氣。</p>
+      </>}
+    </div>
     <div className="result-actions">
-      <button type="button" className="tour-primary" onClick={restart}>重新探索</button>
-      <button type="button" className="result-leave" onClick={leave}>離開</button>
+      {purchase && <p className="purchase-status" role="status">
+        {purchase.ok ? '已加入購物車。請切回原本的購物頁。' : purchase.message}
+      </p>}
+      {bean && <button type="button" className="tour-primary buy-recommendation"
+        disabled={purchase?.ok} onClick={() => buyRecommendation(bean.productId)}>購買這款</button>}
+      <button type="button" className={bean ? 'result-secondary' : 'tour-primary'} onClick={() => {
+        setPurchase(undefined)
+        restart()
+      }}>重新探索</button>
+      <button type="button" className="result-secondary" onClick={leave}>離開</button>
     </div>
   </section>
 }

@@ -114,17 +114,25 @@
 }
 .tour-card.result-card {
   width: 52%;
-  max-height: calc(98% - var(--tour-panel-top));
-  align-content: start;
-  gap: 1.2cqw;
-  padding: 2cqw;
+  max-height: calc(99% - var(--tour-panel-top));
+  display: flex;
+  flex-direction: column;
+  gap: 1cqw;
+  padding: 1.8cqw 2cqw;
   background: #f7e9d3;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
   pointer-events: auto;
 }
 .result-card:focus-visible { outline: 2px solid #624a38; outline-offset: 2px; }
+.result-content {
+  display: grid;
+  align-content: start;
+  gap: 1.2cqw;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.result-content:focus-visible { outline: 2px solid #624a38; outline-offset: -2px; }
 .result-card h2 {
   font-size: clamp(16px, 4.75cqw, 26px);
   line-height: 1.25;
@@ -159,11 +167,23 @@
 }
 .result-actions {
   display: grid;
+  flex-shrink: 0;
   grid-template-columns: 1.6fr 1fr;
   gap: 1cqw;
 }
+.buy-recommendation {
+  grid-column: 1 / -1;
+  font-size: 1.1em;
+  line-height: calc(1.35 / 1.1);
+}
+.purchase-status {
+  grid-column: 1 / -1;
+  color: #493327;
+  font-size: clamp(12px, 3.25cqw, 15px);
+  line-height: 1.35;
+}
 .conversation .result-actions button { padding-inline: 1cqw; }
-.conversation .result-leave { background: transparent; color: #493327; border: 1px solid #926a50; }
+.conversation .result-secondary { background: transparent; color: #493327; border: 1px solid #926a50; }
 @container (max-width: 350px) {
   .tour-card.result-card {
     top: 62%;

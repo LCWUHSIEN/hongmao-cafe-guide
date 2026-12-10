@@ -104,6 +104,7 @@ export const stopCopy = {
 }
 
 export type BeanRecommendation = {
+  productId: string
   roast: RoastChoice
   aroma: string
   name: string
@@ -112,31 +113,37 @@ export type BeanRecommendation = {
 
 const beans: readonly BeanRecommendation[] = [
   {
+    productId: 'R211',
     roast: '淺焙', aroma: '果香',
     name: '衣索比亞 古吉 金鳳凰 水洗',
     description: '柑橘與白桃的果香，帶一點茉莉花香和蜂蜜甜感。',
   },
   {
+    productId: 'R212',
     roast: '淺焙', aroma: '花香',
     name: '衣索比亞 古吉 水風鈴 紅蜜',
     description: '花香中帶著水蜜桃、檸檬和佛手柑，尾韻有烏龍茶香。',
   },
   {
+    productId: 'R213',
     roast: '中焙', aroma: '果香',
     name: '衣索比亞 耶加雪菲 哈洛巴 日曬',
     description: '草莓和藍莓的莓果香，帶著杏桃的甜香。',
   },
   {
+    productId: 'R214',
     roast: '中焙', aroma: '堅果香',
     name: '瓜地馬拉 安提瓜 花神 水洗',
     description: '堅果與巧克力香交織，帶有太妃糖甜感和一點柑橘香。',
   },
   {
+    productId: 'R215',
     roast: '深焙', aroma: '堅果香',
     name: '哥斯大黎加 征服者 水洗',
     description: '堅果香中帶著奶油和可可香氣。',
   },
   {
+    productId: 'R216',
     roast: '深焙', aroma: '巧克力香',
     name: '印尼 黃金曼特寧',
     description: '黑巧克力香氣搭配焦糖甜感，帶有雪松的木質香。',
